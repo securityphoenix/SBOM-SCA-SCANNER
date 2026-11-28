@@ -10,6 +10,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `CI-Orange-SBOM-SCA-Ingest/phoenix_client.py` - the base image name check now tests every
+  `@sha256:` value in the name, as the Phoenix backend does. Before, only a trailing value was
+  tested, so a name with a wrong or malformed value earlier in it passed here and failed at upload.
+
+## [v1.2.0] - 2026-11-13
+
 ### Added
 
 - `CI-Orange-SBOM-SCA-Ingest/sbom_sca_single_repo_to_phoenix.py` - a container SBOM upload now
