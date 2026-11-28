@@ -68,7 +68,7 @@ Container uploads can also send the base image: add `--method sbom --artefact-ty
 `--base-image-name <ref> --base-image-digest sha256:<64 hex>`, or build the image with the
 `org.opencontainers.image.base.name` and `org.opencontainers.image.base.digest` labels and scan
 it with Trivy. Phoenix stores the base image only when your administrator has switched it on for your
-organisation; with it off the upload still works and the fields are ignored. See the "Base image" section of `README.md`.
+organisation; with it off the upload still works and the fields are ignored. The GitHub, Jenkins and Bitbucket templates have optional inputs for these (empty by default); see the "Base image" section of `README.md`.
 
 ## 5) Dry-run and payload preview (recommended first run)
 

@@ -61,6 +61,22 @@ on:
         description: "image mode: image reference to scan"
         type: string
         default: ""
+      artefact_type:
+        description: "Optional, sbom method: BUILD_FILE or CONTAINER, sent as --artefact-type. Empty = not sent. A base image needs CONTAINER with phoenix_method=sbom and scan_mode=image"
+        type: string
+        default: ""
+      container_name:
+        description: "Optional: --container-name, for artefact_type=CONTAINER when the SBOM carries no image name. Empty = not sent"
+        type: string
+        default: ""
+      base_image_name:
+        description: "Optional: --base-image-name, the image the container was built from. Give it with base_image_digest. Empty = labels in the SBOM are used"
+        type: string
+        default: ""
+      base_image_digest:
+        description: "Optional: --base-image-digest, sha256:<64 hex>. Give it with base_image_name. Empty = not sent"
+        type: string
+        default: ""
       project_type:
         description: "cdxgen -t value and PhxSbomSca:<projectType> suffix. 'auto' detects the suffix from the BOM"
         type: string
@@ -99,6 +115,18 @@ on:
       project_type:
         type: string
         default: auto
+      artefact_type:
+        type: string
+        default: ""
+      container_name:
+        type: string
+        default: ""
+      base_image_name:
+        type: string
+        default: ""
+      base_image_digest:
+        type: string
+        default: ""
       file_path:
         type: string
         default: package-lock.json
@@ -234,7 +262,8 @@ jobs:
 
       # --- trivy: CycloneDX with vulnerabilities -------------------------------------------
       # Base image (container builds): build the image with the two OCI labels, scan it with Trivy in
-      # image mode, and add --artefact-type CONTAINER to the importer. This needs phoenix_method=sbom together
+      # image mode, and set the artefact_type input to CONTAINER (the importer then gets --artefact-type CONTAINER;
+      # base_image_name and base_image_digest send the base image explicitly instead of through labels). This needs phoenix_method=sbom together
       # with scan_mode=image: phoenix_method=auto resolves to vulnerability for images, and the importer then
       # rejects --artefact-type (it applies only to --method sbom):
       #   docker build --label org.opencontainers.image.base.name=<ref> --label org.opencontainers.image.base.digest=<sha256:...> ...
@@ -335,10 +364,22 @@ jobs:
           FILE_PATH: ${{ inputs.file_path }}
           IMPORT_TYPE: ${{ inputs.import_type }}
           WAIT: ${{ inputs.wait_for_completion }}
+          ARTEFACT_TYPE: ${{ inputs.artefact_type }}
+          CONTAINER_NAME: ${{ inputs.container_name }}
+          BASE_IMAGE_NAME: ${{ inputs.base_image_name }}
+          BASE_IMAGE_DIGEST: ${{ inputs.base_image_digest }}
         run: |
           set -euo pipefail
           wait_flag=""
           if [ "$METHOD" = "sbom" ] && [ "$WAIT" = "true" ]; then wait_flag="--wait"; fi
+
+          # Optional artefact and base image arguments, added only when the input is set.
+          # With all four empty the importer call is the same as before.
+          extra=()
+          if [ -n "$ARTEFACT_TYPE" ]; then extra+=(--artefact-type "$ARTEFACT_TYPE"); fi
+          if [ -n "$CONTAINER_NAME" ]; then extra+=(--container-name "$CONTAINER_NAME"); fi
+          if [ -n "$BASE_IMAGE_NAME" ]; then extra+=(--base-image-name "$BASE_IMAGE_NAME"); fi
+          if [ -n "$BASE_IMAGE_DIGEST" ]; then extra+=(--base-image-digest "$BASE_IMAGE_DIGEST"); fi
 
           python3 .phoenix-utils/Utils/SBOM-SCA-CONTAINER-PIPELINE/CI-Orange-SBOM-SCA-Ingest/sbom_sca_single_repo_to_phoenix.py \
             --sbom-file "$SBOM_FILE" \
@@ -346,6 +387,7 @@ jobs:
             --import-type "$IMPORT_TYPE" \
             --method "$METHOD" \
             --project-type "$PROJECT_TYPE" \
+            ${extra[@]+"${extra[@]}"} \
             $wait_flag \
             --from-github-env
 

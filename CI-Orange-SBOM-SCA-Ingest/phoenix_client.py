@@ -198,8 +198,8 @@ TRANSLATE_PENDING_STATES = {"TRANSLATING", "READY_FOR_IMPORT"}
 # one reproduces the previous BOM-inferred behaviour byte for byte. They are validated here as
 # well as server-side so a malformed value fails locally with a usable message instead of after
 # an upload. Note they only change the persisted import on POST /assets/file/translate with a
-# PhxSbomSca: scanType against an org with in-house translation enabled - elsewhere Phoenix
-# validates and discards them.
+# PhxSbomSca: scanType against an org with in-house translation enabled; the stateful
+# POST /v1/import/sboms path receives them too (the base image fields are validated by Phoenix).
 ARTEFACT_TYPES = ("BUILD_FILE", "CONTAINER")
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
@@ -218,7 +218,8 @@ def normalise_base_image(
 
     Returns (fields, None) when both are valid, (None, "<backend 400 message>") when a rule
     fails, and (None, None) when both are blank. Blank after trim counts as absent. The digest is
-    lowercased; a name that ends in @sha256:<hex> must carry the same digest and loses that part.
+    lowercased; every @sha256: segment in the name must equal the digest, and a trailing
+    @sha256:<hex> is then removed from the name.
     """
     name = (name or "").strip()
     digest = (digest or "").strip().lower()
@@ -235,10 +236,16 @@ def normalise_base_image(
         errors.append("baseImageName must be at most 512 characters")
     if not _BASE_NAME_RE.match(name):
         errors.append("baseImageName must be an image reference")
+    # Same rule as the backend: every @sha256: segment after the first @, malformed ones
+    # included, must equal the digest. Then only a trailing @sha256:<64 hex> is stripped.
+    if any(
+        seg != digest
+        for seg in name.lower().split("@")[1:]
+        if seg.startswith("sha256:")
+    ):
+        errors.append("baseImageName digest does not match baseImageDigest")
     embedded = _BASE_NAME_DIGEST_RE.search(name)
     if embedded:
-        if digest_ok and "sha256:" + embedded.group(1).lower() != digest:
-            errors.append("baseImageName digest does not match baseImageDigest")
         name = name[: embedded.start()]
     if errors:
         return None, "; ".join(errors)

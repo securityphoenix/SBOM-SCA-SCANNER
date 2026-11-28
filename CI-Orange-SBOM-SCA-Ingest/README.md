@@ -580,9 +580,10 @@ Every option in this section belongs to `--method sbom`; passing any of them wit
 findings parsed from the BOM and sends no artefact identity at all. `--dry-run` validates them
 and prints the resolved identity without calling the API.
 
-These parameters take effect only against a Phoenix organization with in-house translation
-enabled; elsewhere Phoenix validates and discards them, which is why they are safe to send
-unconditionally.
+The container identity parameters take effect only against a Phoenix organization with in-house
+translation enabled. Phoenix validates every value you send and answers HTTP 400 when one is
+invalid, so a bad value fails the upload; check them with `--dry-run` first. The importer applies
+the same rules locally, so most mistakes fail before any request is made.
 
 #### Base image
 
@@ -611,8 +612,10 @@ Rules, checked before the upload:
 - The digest must be `sha256:` plus 64 hex characters. It is lowercased before it is sent.
 - The name is at most 512 characters. It starts with a letter or digit and holds only letters,
   digits and `. _ / : @ -`.
-- A name that ends in `@sha256:<64 hex>` must carry the same digest as `--base-image-digest`.
-  The `@sha256:…` part is removed before the name is sent.
+- Every `@sha256:` segment in the name must equal the digest (the same rule as Phoenix). A name
+  such as `base@sha256:<63 hex>` or `x@sha256:<digest>/y` is rejected with
+  `baseImageName digest does not match baseImageDigest`. A trailing `@sha256:<64 hex>` that
+  matches is removed before the name is sent.
 - Blank values count as absent.
 
 What happens when a rule fails depends on where the value came from:
@@ -621,6 +624,14 @@ What happens when a rule fails depends on where the value came from:
 | --- | --- | --- |
 | Flags | The importer prints the reason to stderr | Exit `1`, nothing uploaded |
 | Labels | The importer prints `Warning: <reason>; uploading without a base image` | The upload goes ahead without a base image, exit `0` |
+
+The shipped CI templates take optional, empty-by-default inputs for this and pass them to the
+importer only when set: GitHub Actions `artefact_type`, `container_name`, `base_image_name`,
+`base_image_digest`; Jenkins `ARTEFACT_TYPE`, `CONTAINER_NAME`, `BASE_IMAGE_NAME`,
+`BASE_IMAGE_DIGEST`; Bitbucket repository variables of the same names as Jenkins plus
+`PHOENIX_METHOD`. Set `phoenix_method` (`PHOENIX_METHOD`) to `sbom` too, because the artefact and
+base image flags apply only to `--method sbom`. With all of them empty the importer call is
+unchanged.
 
 Other limits:
 
