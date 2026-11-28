@@ -44,6 +44,10 @@ pipeline {
         string(name: 'PROJECT_TYPE', defaultValue: 'auto', description: "Ecosystem for cdxgen -t and for the Phoenix scanType PhxSbomSca:<projectType>. 'auto' reads it from the BOM's package URLs (a container image resolves to universal) and passes universal to cdxgen. Accepts a comma-separated list, and cdxgen spellings (js) as well as Phoenix's (npm)")
         string(name: 'PHOENIX_SCAN_TYPE', defaultValue: '', description: "sbom method: send this literal scanType instead of the derived PhxSbomSca:<projectType>, which skips dep-scan and translates the findings the report already carries. 'Trivy Scan' additionally switches image mode to Trivy's native JSON, which imports far more findings and much faster because dep-scan is skipped. It does NOT produce a CONTAINER asset - measured, every route this pipeline can send yields BUILD. Blank = derive")
         string(name: 'PHOENIX_UPLOAD_LOCK', defaultValue: '', description: 'sbom method: name of a Lockable Resource to hold across the upload. disableConcurrentBuilds() only serialises this job; concurrent sbom uploads from different jobs in the same organization collide server-side and one of them is lost. Blank = no lock (requires the Lockable Resources plugin when set)')
+        string(name: 'ARTEFACT_TYPE', defaultValue: '', description: 'sbom method, optional: BUILD_FILE or CONTAINER, passed to the importer as --artefact-type. Blank = not sent (previous behaviour). A base image needs CONTAINER and PHOENIX_METHOD=sbom')
+        string(name: 'CONTAINER_NAME', defaultValue: '', description: 'optional: --container-name, needed with ARTEFACT_TYPE=CONTAINER when the SBOM carries no image name. Blank = not sent')
+        string(name: 'BASE_IMAGE_NAME', defaultValue: '', description: 'optional: --base-image-name, the image the container was built from. Give it with BASE_IMAGE_DIGEST. Blank = labels in the SBOM are used. Needs ARTEFACT_TYPE=CONTAINER and a blank PHOENIX_SCAN_TYPE')
+        string(name: 'BASE_IMAGE_DIGEST', defaultValue: '', description: 'optional: --base-image-digest, sha256:<64 hex>. Give it with BASE_IMAGE_NAME. Blank = not sent')
         string(name: 'REPO_NAME', defaultValue: '', description: 'Repository identifier (blank = derive from Jenkins GIT_URL)')
         string(name: 'FILE_PATH', defaultValue: 'package-lock.json', description: 'Repository file/manifest path (image mode: use e.g. Dockerfile)')
         string(name: 'BRANCH', defaultValue: '', description: 'Branch name (blank = derive from Jenkins BRANCH_NAME/GIT_BRANCH)')
@@ -85,6 +89,10 @@ pipeline {
                     // cdxgen has no notion of 'auto' and rejects an unknown -t. Detection happens
                     // in the importer, from the BOM cdxgen produces, so cdxgen itself scans broadly.
                     env.CDXGEN_TYPE = (params.PROJECT_TYPE?.trim() in [null, '', 'auto']) ? 'universal' : params.PROJECT_TYPE
+                    env.ARTEFACT_TYPE = params.ARTEFACT_TYPE
+                    env.CONTAINER_NAME = params.CONTAINER_NAME
+                    env.BASE_IMAGE_NAME = params.BASE_IMAGE_NAME
+                    env.BASE_IMAGE_DIGEST = params.BASE_IMAGE_DIGEST
                     env.REPO_NAME = params.REPO_NAME
                     env.FILE_PATH = params.FILE_PATH
                     env.BRANCH = params.BRANCH
@@ -407,6 +415,12 @@ pipeline {
                     else
                         set --
                     fi
+                    # Optional artefact and base image arguments: added only when the parameter is
+                    # set, so a build that leaves them blank sends exactly what it sent before.
+                    if [ -n "${ARTEFACT_TYPE:-}" ]; then set -- "$@" --artefact-type "$ARTEFACT_TYPE"; fi
+                    if [ -n "${CONTAINER_NAME:-}" ]; then set -- "$@" --container-name "$CONTAINER_NAME"; fi
+                    if [ -n "${BASE_IMAGE_NAME:-}" ]; then set -- "$@" --base-image-name "$BASE_IMAGE_NAME"; fi
+                    if [ -n "${BASE_IMAGE_DIGEST:-}" ]; then set -- "$@" --base-image-digest "$BASE_IMAGE_DIGEST"; fi
 
                     "$PY" sbom_sca_single_repo_to_phoenix.py \
                         --sbom-file "$SBOM_FILE" \

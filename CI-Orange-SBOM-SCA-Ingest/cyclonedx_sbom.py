@@ -368,7 +368,11 @@ def container_identity_from_sbom(sbom: Dict) -> Dict[str, str]:
     if component.get("version"):
         out["version"] = str(component["version"])
 
-    props = {p.get("name"): p.get("value") for p in component.get("properties") or []}
+    props = {
+        p.get("name"): p.get("value")
+        for p in component.get("properties") or []
+        if isinstance(p, dict)
+    }
     purl = str(component.get("purl") or "")
 
     match = re.search(r"@(sha256:[0-9a-f]{64})", purl)
@@ -401,7 +405,11 @@ def base_image_from_sbom(sbom: Dict) -> Tuple[Dict[str, str], Optional[str]]:
     and uploads without a base image, it never fails the job.
     """
     component = (sbom.get("metadata") or {}).get("component") or {}
-    props = {p.get("name"): p.get("value") for p in component.get("properties") or []}
+    props = {
+        p.get("name"): p.get("value")
+        for p in component.get("properties") or []
+        if isinstance(p, dict)
+    }
     fields, reason = normalise_base_image(
         str(props.get(_BASE_NAME_LABEL) or ""), str(props.get(_BASE_DIGEST_LABEL) or "")
     )
