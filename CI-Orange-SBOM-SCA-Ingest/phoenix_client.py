@@ -235,10 +235,13 @@ def normalise_base_image(
         errors.append("baseImageName must be at most 512 characters")
     if not _BASE_NAME_RE.match(name):
         errors.append("baseImageName must be an image reference")
+    # Same as the backend: every @sha256: value in the name, malformed ones included, must equal
+    # the digest. Only a trailing, well-formed @sha256:<64 hex> is stripped from the name.
+    name_digests = [part for part in name.lower().split("@")[1:] if part.startswith("sha256:")]
+    if any(part != digest for part in name_digests):
+        errors.append("baseImageName digest does not match baseImageDigest")
     embedded = _BASE_NAME_DIGEST_RE.search(name)
     if embedded:
-        if digest_ok and "sha256:" + embedded.group(1).lower() != digest:
-            errors.append("baseImageName digest does not match baseImageDigest")
         name = name[: embedded.start()]
     if errors:
         return None, "; ".join(errors)

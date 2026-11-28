@@ -99,6 +99,25 @@ class TestNormaliseBaseImage:
         fields, err = normalise_base_image("  team/base:1 ", DIGEST)
         assert err is None and fields["baseImageName"] == "team/base:1"
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            f"team/base@{OTHER_DIGEST}@{DIGEST}",  # a wrong value before a matching suffix
+            f"team/base@{DIGEST}@{OTHER_DIGEST}",  # a matching value before a wrong suffix
+            "team/base@sha256:" + "a" * 63,  # malformed, 63 hex
+            f"team/base@sha256:{'a' * 63}@{DIGEST}",  # malformed before a matching suffix
+        ],
+    )
+    def test_every_sha256_value_in_the_name_must_match(self, name):
+        fields, err = normalise_base_image(name, DIGEST)
+        assert fields is None
+        assert "baseImageName digest does not match baseImageDigest" in err
+
+    def test_repeated_matching_digest_is_accepted_and_the_trailing_one_is_stripped(self):
+        fields, err = normalise_base_image(f"team/base@{DIGEST}@{DIGEST}", DIGEST)
+        assert err is None
+        assert fields["baseImageName"] == f"team/base@{DIGEST}"
+
 
 class TestBuildArtefactFields:
     def test_sends_base_image_name_and_digest_for_container(self):
